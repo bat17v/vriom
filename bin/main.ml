@@ -27,6 +27,14 @@ let hotkey_pad = Hotkeys.[
 let create_widget () =
     let buffer = ref "" in
     let cursor_pos = ref 0 in
+
+    let select_s = ref 0 in
+    let select_e = ref 0 in
+    let get_sel_l () = min !select_e !select_s in
+    let get_sel_r () = max !select_e !select_s in
+    let clear_select () = select_e := !select_s in
+    let is_select () = !select_s <> !select_e in
+
     let area_widget = W.sdl_area ~w:400 ~h:200 () in
 
     let draw renderer =
@@ -38,19 +46,29 @@ let create_widget () =
         let _ = Sdl.render_draw_rect renderer (Some rect) in
 
         let ls = Text.split_to_pars font !buffer 360 in
-        let color = Sdl.Color.create ~r:255 ~g:0 ~b:0 ~a:255 in
-        let () = Text.draw_pars renderer font color 20 20 ls in
+        let color = Sdl.Color.create ~r:0 ~g:0 ~b:0 ~a:255 in
+        let () = if is_select ()
+        then
+            Text.draw_selection renderer font (get_sel_l ()) (get_sel_r ()) 20 20 ls
+        else
+            let (x, y) = Text.get_cursor_geometry font ls !cursor_pos in
+            let rect = Sdl.Rect.create ~x:(20 + x) ~y:(20 + y) ~w:2 ~h:(Ttf.font_line_skip font) in
+            let _ = Sdl.set_render_draw_color renderer 0 0 255 255 in
+            let _ = Sdl.render_draw_rect renderer (Some rect) in ()
+        in
 
-        let (x, y) = Text.get_cursor_geometry font ls !cursor_pos in
-        let rect = Sdl.Rect.create ~x:(20 + x) ~y:(20 + y) ~w:2 ~h:(Ttf.font_line_skip font) in
-        let _ = Sdl.set_render_draw_color renderer 0 0 255 255 in
-        let _ = Sdl.render_draw_rect renderer (Some rect) in
-        ()
+        Text.draw_pars renderer font color 20 20 ls
     in
 
     let area = W.get_sdl_area area_widget in
 
     let on_text_input _ _ ev =
+        if is_select ()
+        then begin
+            buffer := Text.delete_symbols !buffer (get_sel_l ()) (get_sel_r ());
+            cursor_pos := (get_sel_l ());
+            clear_select ();
+        end else ();
         let text = Sdl.Event.(get ev text_input_text) in
         buffer := Text.insert_text !buffer !cursor_pos text;
         cursor_pos := !cursor_pos + 1;
@@ -59,44 +77,72 @@ let create_widget () =
     in
 
     let on_hotkey msg =
-        match msg with
-        | Enter ->
+        match (msg, is_select ()) with
+        | Enter, false ->
             buffer := Text.insert_text !buffer !cursor_pos "\n";
             cursor_pos := !cursor_pos + 1;
-        | Backspace ->
+        | Backspace, false ->
             if !cursor_pos > 0 then begin
             buffer := Text.delete_symbols !buffer (!cursor_pos - 1) !cursor_pos;
             cursor_pos := !cursor_pos - 1;
             end else ()
-        | Left ->
+        | Left, false ->
             cursor_pos := (max 0 (!cursor_pos - 1));
-        | Right ->
+        | Right, false ->
             cursor_pos := (min (Text.grph_len !buffer) (!cursor_pos + 1));
+        
+        | Enter, true ->
+            buffer := Text.delete_symbols !buffer (get_sel_l ()) (get_sel_r ());
+            buffer := Text.insert_text !buffer (get_sel_l ()) "\n";
+            cursor_pos := (get_sel_l ()) + 1;
+            clear_select ();
+        | Backspace, true ->
+            buffer := Text.delete_symbols !buffer (get_sel_l ()) (get_sel_r ());
+            cursor_pos := (get_sel_l ());
+            clear_select ();
+        | _ -> ();
         ;
         Sdl_area.update area;
         W.update area_widget
     in
 
     let on_mouse _ _ ev =
+        let () = print_endline "mouse" in
+        let (x, y) = Sdl_area.pointer_pos area ev in
+        let (mask, _) = Sdl.get_mouse_state () in
+        let pressed = Int32.logand Sdl.Button.lmask mask <> 0l in
+        (*let pressed_shift = (Sdl.get_mod_state () land Sdl.Kmod.shift) <> 0 in*)
+        let ls = Text.split_to_pars font !buffer 360 in
+        if pressed
+        then begin
+            cursor_pos := Text.find_cursor_pos font ls (x - 20) (y - 20);
+            select_s := !cursor_pos;
+            select_e := !cursor_pos;
+            Sdl_area.update area;
+            W.update area_widget
+        end else ()
+    in
+
+    let on_motion _ _ ev =
         let (x, y) = Sdl_area.pointer_pos area ev in
         let (mask, _) = Sdl.get_mouse_state () in
         let pressed = Int32.logand Sdl.Button.lmask mask <> 0l in
         let ls = Text.split_to_pars font !buffer 360 in
         if pressed
-            then begin
-                cursor_pos := Text.find_cursor_pos font ls (x - 20) (y - 20);
-                Sdl_area.update area;
-                W.update area_widget
-            end else ()
+            then select_e := Text.find_cursor_pos font ls (x - 20) (y - 20)
+            else ();
+        Sdl_area.update area;
+        W.update area_widget
     in
 
     let () = Sdl_area.add area draw in
 
     let conn_input = W.connect_main area_widget area_widget on_text_input Trigger.[text_input] in
     let conn_hotkeys = W.connect_main area_widget area_widget (Hotkeys.get_solver hotkey_pad on_hotkey) Trigger.[key_down] in
-    let conn_mouse = W.connect_main area_widget area_widget on_mouse Trigger.(buttons_down @ pointer_motion) in
+    let conn_motion = W.connect_main area_widget area_widget on_motion Trigger.pointer_motion in
+    let conn_down = W.connect_main area_widget area_widget on_mouse Trigger.buttons_down in
 
-    area_widget, [conn_input; conn_hotkeys; conn_mouse]
+    area_widget, [conn_input; conn_hotkeys; conn_motion; conn_down]
 
 let () =
     let (widget, connects) = create_widget () in

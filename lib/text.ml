@@ -115,3 +115,16 @@ let find_cursor_pos (f: Ttf.font) (pars: string list list) (x: int) (y: int) =
     let (_, cursor_pos) = fold_lines f func (0, 0) pars in
     cursor_pos
 
+let draw_selection (renderer: Sdl.renderer) (f: Ttf.font) (l: int) (r: int) (offset_x: int) (offset_y: int) (pars: string list list): unit =
+    let func line ox oy is_visible pref =
+        let newpref = pref + (grph_len line) in
+        if l < newpref && pref < r
+        then
+            let x1 = px_len_pref f line (max 0 (l - pref)) in
+            let x2 = px_len_pref f line (min (grph_len line) (r - pref)) in
+            let rect = Sdl.Rect.create ~x:(ox + x1) ~y:oy ~w:(x2 - x1) ~h:(Ttf.font_line_skip f) in
+            let _ = Sdl.set_render_draw_color renderer 230 230 255 255 in
+            let _ = Sdl.render_fill_rect renderer (Some rect) in newpref
+        else newpref
+    in
+    let _ = fold_lines f func 0 ~offset_x ~offset_y pars in ()
