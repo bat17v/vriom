@@ -14,14 +14,30 @@ let font = Result.get_ok (Ttf.open_font (Option.get (Theme.get_font_path_opt "Ub
 type message =
     | Enter
     | Backspace
+    | Delete
     | Right
     | Left
 
+    | RightShift
+    | LeftShift
+
+    | CtrlA
+
+    | Esc
+
+
 let hotkey_pad = Hotkeys.[
     Hotkey.create Enter ~code:Sdl.K.return ();
+    Hotkey.create Enter ~code:Sdl.K.kp_enter ();
     Hotkey.create Backspace ~code:Sdl.K.backspace ();
+    Hotkey.create Delete ~code:Sdl.K.delete ();
     Hotkey.create Right ~code:Sdl.K.right ();
     Hotkey.create Left ~code:Sdl.K.left ();
+
+    Hotkey.create RightShift ~code:Sdl.K.right ~shift:true ();
+    Hotkey.create LeftShift ~code:Sdl.K.left ~shift:true ();
+
+    Hotkey.create CtrlA ~code:Sdl.K.a ~ctrl:true ();
 ]
 
 let create_widget () =
@@ -41,9 +57,6 @@ let create_widget () =
         let () = Sdl.start_text_input () in
         let _ = Sdl.set_render_draw_color renderer 255 255 255 255 in 
         let _ = Sdl.render_clear renderer in
-        let rect = Sdl.Rect.create ~x:10 ~y:10 ~w:380 ~h:180 in
-        let _ = Sdl.set_render_draw_color renderer 255 0 0 255 in
-        let _ = Sdl.render_draw_rect renderer (Some rect) in
 
         let ls = Text.split_to_pars font !buffer 360 in
         let color = Sdl.Color.create ~r:0 ~g:0 ~b:0 ~a:255 in
@@ -57,7 +70,12 @@ let create_widget () =
             let _ = Sdl.render_draw_rect renderer (Some rect) in ()
         in
 
-        Text.draw_pars renderer font color 20 20 ls
+        let oy = Text.draw_pars renderer font color 20 20 ls in
+
+        let rect = Sdl.Rect.create ~x:10 ~y:10 ~w:380 ~h:(oy+4) in
+        let _ = Sdl.set_render_draw_color renderer 255 0 0 255 in
+        let _ = Sdl.render_draw_rect renderer (Some rect) in
+        ()
     in
 
     let area = W.get_sdl_area area_widget in
@@ -86,20 +104,45 @@ let create_widget () =
             buffer := Text.delete_symbols !buffer (!cursor_pos - 1) !cursor_pos;
             cursor_pos := !cursor_pos - 1;
             end else ()
+        | Delete, false ->
+            if !cursor_pos < (Text.grph_len !buffer) then begin
+            buffer := Text.delete_symbols !buffer !cursor_pos (!cursor_pos + 1);
+            end else ()
         | Left, false ->
             cursor_pos := (max 0 (!cursor_pos - 1));
         | Right, false ->
             cursor_pos := (min (Text.grph_len !buffer) (!cursor_pos + 1));
+        | LeftShift, false ->
+            select_s := !cursor_pos;
+            select_e := (max 0 (!cursor_pos - 1));
+        | RightShift, false ->
+            select_s := !cursor_pos;
+            select_e := (min (Text.grph_len !buffer) (!cursor_pos + 1));
         
         | Enter, true ->
             buffer := Text.delete_symbols !buffer (get_sel_l ()) (get_sel_r ());
             buffer := Text.insert_text !buffer (get_sel_l ()) "\n";
             cursor_pos := (get_sel_l ()) + 1;
             clear_select ();
-        | Backspace, true ->
+        | Backspace, true | Delete, true ->
             buffer := Text.delete_symbols !buffer (get_sel_l ()) (get_sel_r ());
             cursor_pos := (get_sel_l ());
             clear_select ();
+        | Left, true ->
+            cursor_pos := (get_sel_l ());
+            clear_select ();
+        | Right, true ->
+            cursor_pos := (get_sel_r ());
+            clear_select ();
+        | LeftShift, true ->
+            select_e := (max 0 (!select_e - 1));
+        | RightShift, true ->
+            select_e := (min (Text.grph_len !buffer) (!select_e + 1));
+
+        | CtrlA, _ ->
+            select_s := 0;
+            select_e := Text.grph_len !buffer;
+
         | _ -> ();
         ;
         Sdl_area.update area;

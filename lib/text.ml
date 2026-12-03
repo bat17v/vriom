@@ -32,6 +32,8 @@ let split_to_pars (f: Ttf.font) (s: string) (w: int) =
         in
         if List.is_empty res then [""] else res
     ))
+    |> fun ls ->
+        if List.is_empty ls then [[""]] else ls
 
 
 let grph_len (s: string) = List.length (split_to `Grapheme_cluster s)
@@ -45,7 +47,7 @@ let insert_text (s: string) (i: int) (ins: string) =
 let delete_symbols (s: string) (l: int) (r: int) =
     let grphs = split_to `Grapheme_cluster s in
     let prefix = List.take l grphs in
-    let suffix = List.drop r grphs  in
+    let suffix = List.drop r grphs in
     String.concat "" (prefix @ suffix)
 
 
@@ -89,17 +91,17 @@ let get_cursor_geometry (f: Ttf.font) (pars: string list list) (i: int) =
     | (_, None) -> (0, 0)
 
 let draw_pars (renderer: Sdl.renderer) (f: Ttf.font) (color: Sdl.color) (offset_x: int) (offset_y: int) (pars: string list list) =
-    let func line ox oy is_visible () =
-        if line = "" || not is_visible then ()
+    let func line ox oy is_visible _ =
+        if line = "" || not is_visible then oy + (Ttf.font_line_skip f)
         else
             let@$ surface = Result.get_ok (Ttf.render_utf8_blended f line color) in
             let@! texture = Result.get_ok (Sdl.create_texture_from_surface renderer surface) in
             let (s_w, s_h) = Sdl.get_surface_size surface in
 
             let rect = Sdl.Rect.create ~x:ox ~y:oy ~w:s_w ~h:s_h in
-            let _ = Sdl.render_copy ~dst:rect renderer texture in ()
+            let _ = Sdl.render_copy ~dst:rect renderer texture in oy + s_h
     in
-    fold_lines f func () ~offset_x ~offset_y pars
+    fold_lines f func offset_y ~offset_x ~offset_y pars
 
 let find_cursor_pos (f: Ttf.font) ?(allow_invisible=false) (pars: string list list) (x: int) (y: int) =
     let pt = Sdl.Point.create ~x ~y in
