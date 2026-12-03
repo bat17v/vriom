@@ -27,8 +27,11 @@ let split_to_pars (f: Ttf.font) (s: string) (w: int) =
                 if x <= w then group_by_w ((last ^ elem) :: other) head
                 else (group_by_w (elem :: acc) head)
     in
-    List.map (group_by_w []))
-    |> List.map List.rev
+    List.map (fun e ->
+        let res = group_by_w [] e |> List.rev
+        in
+        if List.is_empty res then [""] else res
+    ))
 
 
 let grph_len (s: string) = List.length (split_to `Grapheme_cluster s)
@@ -46,18 +49,27 @@ let delete_symbols (s: string) (l: int) (r: int) =
     String.concat "" (prefix @ suffix)
 
 
-let rec fold_lines (f: Ttf.font) (func: string -> int -> int -> bool -> 'a -> 'a) (init: 'a) ?(offset_x=0) ?(offset_y=0) (pars: string list list) =
+let rec fold_lines
+    (f: Ttf.font)
+    (func: string -> int -> int -> bool -> 'a -> 'a)
+    (init: 'a) ?(offset_x=0) ?(offset_y=0) (pars: string list list) =
+
     match pars with
     | [] -> init
+
+    | [last_line] :: rest_pars ->
+        let acc2 = func last_line offset_x offset_y true init in
+        let acc3 = func "\n" (offset_x + px_len f last_line) offset_y false acc2 in
+        fold_lines f func acc3 ~offset_x ~offset_y:(offset_y + 32) rest_pars
+
     | [] :: rest_pars ->
-        fold_lines f func
-            (func "\n" offset_x offset_y false init)
-            ~offset_x ~offset_y:(offset_y+20) rest_pars
+        fold_lines f func init ~offset_x ~offset_y rest_pars
+
     | (first_line :: rest_lines) :: rest_pars ->
         if String.take_last 1 first_line = " " then
             let prefix = String.drop_last 1 first_line in
             let acc2 = func prefix offset_x offset_y true init in
-            let acc3 = func " " (offset_x + px_len f prefix) offset_y (rest_lines = []) acc2 in
+            let acc3 = func " " (offset_x + px_len f prefix) offset_y false acc2 in
             fold_lines f func acc3 ~offset_x ~offset_y:(offset_y + (Ttf.font_line_skip f)) (rest_lines :: rest_pars)
         else
             let acc2 = func first_line offset_x offset_y true init in
@@ -89,7 +101,7 @@ let draw_pars (renderer: Sdl.renderer) (f: Ttf.font) (color: Sdl.color) (offset_
     in
     fold_lines f func () ~offset_x ~offset_y pars
 
-let find_cursor_pos (f: Ttf.font) (pars: string list list) (x: int) (y: int) =
+let find_cursor_pos (f: Ttf.font) ?(allow_invisible=false) (pars: string list list) (x: int) (y: int) =
     let pt = Sdl.Point.create ~x ~y in
     let rec find_in_line line ox l r =
         if r - l <= 1 then r
@@ -102,7 +114,7 @@ let find_cursor_pos (f: Ttf.font) (pars: string list list) (x: int) (y: int) =
     let func line ox oy is_visible (pref, res) =
         let newpref = pref + (grph_len line) in
 
-        if not is_visible then (newpref, res)
+        if not is_visible && not allow_invisible then (newpref, res)
             else
             let (w, h) = Result.get_ok (Ttf.size_utf8 f line) in
             let rect = Sdl.Rect.create ~x:ox ~y:oy ~w ~h in

@@ -107,17 +107,23 @@ let create_widget () =
     in
 
     let on_mouse _ _ ev =
-        let () = print_endline "mouse" in
         let (x, y) = Sdl_area.pointer_pos area ev in
         let (mask, _) = Sdl.get_mouse_state () in
         let pressed = Int32.logand Sdl.Button.lmask mask <> 0l in
-        (*let pressed_shift = (Sdl.get_mod_state () land Sdl.Kmod.shift) <> 0 in*)
+        let pressed_shift = (Sdl.get_mod_state () land Sdl.Kmod.shift) <> 0 in
         let ls = Text.split_to_pars font !buffer 360 in
         if pressed
         then begin
-            cursor_pos := Text.find_cursor_pos font ls (x - 20) (y - 20);
-            select_s := !cursor_pos;
-            select_e := !cursor_pos;
+            let new_pos = Text.find_cursor_pos font ls (x - 20) (y - 20) in
+            if pressed_shift
+            then begin
+                select_s := !cursor_pos;
+                select_e := new_pos
+            end else begin
+                cursor_pos := new_pos;
+                select_s := new_pos;
+                select_e := new_pos;
+            end;
             Sdl_area.update area;
             W.update area_widget
         end else ()
@@ -129,7 +135,7 @@ let create_widget () =
         let pressed = Int32.logand Sdl.Button.lmask mask <> 0l in
         let ls = Text.split_to_pars font !buffer 360 in
         if pressed
-            then select_e := Text.find_cursor_pos font ls (x - 20) (y - 20)
+            then select_e := Text.find_cursor_pos ~allow_invisible:true font ls (x - 20) (y - 20)
             else ();
         Sdl_area.update area;
         W.update area_widget
@@ -148,4 +154,4 @@ let () =
     let (widget, connects) = create_widget () in
     let layout = L.resident ~keyboard_focus:true widget in
     let board = Bogue.of_layout ~connections:connects layout in
-    Bogue.run board
+    Bogue.run ~after_display:(fun () -> L.claim_keyboard_focus layout) board
