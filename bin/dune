@@ -1,4 +1,4 @@
 (executable
  (public_name vriom)
- (name main)
- (libraries vriom bogue))
+ (name test)
+ (libraries vriom bogue tsdl))
