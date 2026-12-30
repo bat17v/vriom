@@ -1,14 +1,15 @@
 open Tsdl
 
-module type WIDGET = sig
-    type msg
-    val x : int
-    val y : int
-    val onclick : unit -> msg
-    val draw : Sdl.renderer -> unit
+class type ['a] widget = object
+    method onclick : unit -> 'a option
+    method draw : x:int -> y:int -> w:int -> h:int -> Sdl.renderer -> unit
 end
 
-type 'a widget = (module WIDGET with type msg = 'a)
+class ['msg] basic : ['msg] widget = object
+    method onclick () = None
+    method draw ~x:_ ~y:_ ~w:_ ~h:_ _ = ()
+end
+
 
 type ('state, 'msg) app = {
     mutable state: 'state;
@@ -18,7 +19,7 @@ type ('state, 'msg) app = {
 }
 
 
-let rec app_loop (a : ('state, 'msg) app) (renderer: Sdl.renderer) =
+let app_loop (a : ('state, 'msg) app) (renderer: Sdl.renderer) =
     Sdl.render_present renderer;
     
     let e = Sdl.Event.create () in
@@ -35,8 +36,7 @@ let rec app_loop (a : ('state, 'msg) app) (renderer: Sdl.renderer) =
             let _ = Sdl.set_render_draw_color renderer 255 255 255 255 in 
             let _ = Sdl.render_clear renderer in
             List.iter (fun e ->
-                let module W = (val e: WIDGET with type msg = 'msg) in
-                W.draw renderer
+                e#draw ~x:5 ~y:5 ~w:1000 ~h:1000 renderer;
             ) a.widgets;
             Sdl.render_present renderer;
             Sdl.delay 5l;

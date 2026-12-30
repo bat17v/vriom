@@ -3,18 +3,15 @@ open Tsdl
 
 open Vriom.Tea
 
-let make_square x y w h: Sdl.Event.enum widget =
-    (module struct
-        type msg = Sdl.Event.enum
-        let x = x
-        let y = y
-        let draw renderer =
-            let rect = Sdl.Rect.create ~x:x ~y:y ~w:w ~h:h in
-            let _ = Sdl.set_render_draw_color renderer 0 0 0 255 in
-            let _ = Sdl.render_draw_rect renderer (Some rect) in
-            ()
-        let onclick () = `Finger_down
-    end)
+class square (w: int) (h: int) : [Sdl.Event.enum] widget = object
+    inherit [Sdl.Event.enum] basic
+
+    method! draw ~x ~y ~w:(_:int) ~h:(_:int) renderer =
+        let rect = Sdl.Rect.create ~x:x ~y:y ~w:w ~h:h in
+        let _ = Sdl.set_render_draw_color renderer 0 0 0 255 in
+        let _ = Sdl.render_draw_rect renderer (Some rect) in
+        ()
+end
 
 let main () =
     let inits = Sdl.Init.(video + events) in
@@ -26,7 +23,7 @@ let main () =
         state = 0; widgets = [];
         update = (fun x e ->
             if e = `Mouse_button_down then x + 1 else x);
-        view = (fun s -> [make_square 10 10 (50 * s) 50]);
+        view = (fun s -> [new square (50 * s) 50]);
     } in
     Vriom.Tea.app_loop a r;
     Sdl.destroy_window w;
