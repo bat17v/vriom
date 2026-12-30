@@ -27,17 +27,17 @@ type message =
 
 
 let hotkey_pad = Hotkeys.[
-    Hotkey.create Enter ~code:Sdl.K.return ();
-    Hotkey.create Enter ~code:Sdl.K.kp_enter ();
-    Hotkey.create Backspace ~code:Sdl.K.backspace ();
-    Hotkey.create Delete ~code:Sdl.K.delete ();
-    Hotkey.create Right ~code:Sdl.K.right ();
-    Hotkey.create Left ~code:Sdl.K.left ();
+    create Enter ~code:Sdl.K.return ();
+    create Enter ~code:Sdl.K.kp_enter ();
+    create Backspace ~code:Sdl.K.backspace ();
+    create Delete ~code:Sdl.K.delete ();
+    create Right ~code:Sdl.K.right ();
+    create Left ~code:Sdl.K.left ();
 
-    Hotkey.create RightShift ~code:Sdl.K.right ~shift:true ();
-    Hotkey.create LeftShift ~code:Sdl.K.left ~shift:true ();
+    create RightShift ~code:Sdl.K.right ~shift:true ();
+    create LeftShift ~code:Sdl.K.left ~shift:true ();
 
-    Hotkey.create CtrlA ~code:Sdl.K.a ~ctrl:true ();
+    create CtrlA ~code:Sdl.K.a ~ctrl:true ();
 ]
 
 let create_widget () =
